@@ -1,0 +1,142 @@
+{
+  "data_is_simulated": true,
+  "trace_days": 7,
+  "total_spaces": 180,
+  "spaces_by_section": {
+    "A": 40,
+    "B": 60,
+    "C": 45,
+    "D": 35
+  },
+  "sessions": 8409,
+  "open_sessions": 23,
+  "events_accepted": 34413,
+  "events_rejected": 68,
+  "rejected_by_reason": {
+    "bad_timestamp": 25,
+    "unknown_section": 18,
+    "unknown_space": 9,
+    "bad_state": 16
+  },
+  "mean_occupancy_rate": 0.3736,
+  "peak_occupancy_rate": 0.995,
+  "typical_occupied_spaces": 67.2,
+  "typical_free_spaces": 112.8,
+  "peak_hours": [
+    {
+      "hour": 18,
+      "occupancy_rate": 0.6613
+    },
+    {
+      "hour": 19,
+      "occupancy_rate": 0.6605
+    },
+    {
+      "hour": 10,
+      "occupancy_rate": 0.6464
+    }
+  ],
+  "quiet_hours": [
+    {
+      "hour": 3,
+      "occupancy_rate": 0.048
+    },
+    {
+      "hour": 2,
+      "occupancy_rate": 0.0484
+    },
+    {
+      "hour": 4,
+      "occupancy_rate": 0.0497
+    }
+  ],
+  "least_used_section": "D",
+  "most_used_section": "A",
+  "sections": [
+    {
+      "section": "A",
+      "occupied_space_minutes": 171084.0,
+      "capacity_space_minutes": 396000,
+      "occupancy_rate": 0.432,
+      "peak_occupancy": 0.995,
+      "utilization": 0.432,
+      "spaces": 40
+    },
+    {
+      "section": "B",
+      "occupied_space_minutes": 254865.0,
+      "capacity_space_minutes": 595800,
+      "occupancy_rate": 0.4278,
+      "peak_occupancy": 0.9833,
+      "utilization": 0.4278,
+      "spaces": 60
+    },
+    {
+      "section": "C",
+      "occupied_space_minutes": 183040.0,
+      "capacity_space_minutes": 450900,
+      "occupancy_rate": 0.4059,
+      "peak_occupancy": 0.9852,
+      "utilization": 0.4059,
+      "spaces": 45
+    },
+    {
+      "section": "D",
+      "occupied_space_minutes": 79399.0,
+      "capacity_space_minutes": 347550,
+      "occupancy_rate": 0.2285,
+      "peak_occupancy": 0.9429,
+      "utilization": 0.2285,
+      "spaces": 35
+    }
+  ],
+  "dwell_minutes": [
+    {
+      "section": "A",
+      "median": 45.0,
+      "mean": 53.1,
+      "p90": 87.0,
+      "max": 1061.0
+    },
+    {
+      "section": "B",
+      "median": 75.0,
+      "mean": 86.1,
+      "p90": 142.0,
+      "max": 973.0
+    },
+    {
+      "section": "C",
+      "median": 92.0,
+      "mean": 108.2,
+      "p90": 183.9,
+      "max": 1041.0
+    },
+    {
+      "section": "D",
+      "median": 124.0,
+      "mean": 155.4,
+      "p90": 232.0,
+      "max": 2424.0
+    }
+  ],
+  "traffic": {
+    "entries_total": 8386,
+    "exits_total": 8386,
+    "busiest_hour_of_day": 9,
+    "busiest_hour_entries": 717
+  },
+  "anomalies": {
+    "stale_occupancy": 120,
+    "overstays": 150,
+    "capacity_breaches": 0,
+    "gate_mismatch_hours": 4
+  },
+  "charts": {
+    "occupancy_by_hour": "output/charts/occupancy_by_hour.png",
+    "section_usage": "output/charts/section_usage.png",
+    "busiest_day": "output/charts/busiest_day.png",
+    "dwell": "output/charts/dwell_by_section.png",
+    "heatmap": "output/charts/occupancy_heatmap.png"
+  }
+}

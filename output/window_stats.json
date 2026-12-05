@@ -1,0 +1,16 @@
+{
+  "window_minutes": 15,
+  "windows": 2652,
+  "hours": 669,
+  "capacity": {
+    "A": 40,
+    "B": 60,
+    "C": 45,
+    "D": 35
+  },
+  "total_spaces": 180,
+  "mean_occupancy_rate": 0.3736,
+  "peak_occupancy_rate": 0.995,
+  "peak_window": "2026-12-07 18:45:00+00:00",
+  "peak_window_section": "A"
+}
