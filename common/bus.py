@@ -6,17 +6,31 @@ run on the local file bus (default) or on Kafka when a broker is available.
 FileBus writes one JSON object per line under data/raw/<topic>.jsonl. It is a
 plain append-only log, which is enough to replay a stream deterministically on
 one machine. It is not a broker: no partitions, no consumer groups, no
-retention. Set KAFKA_BOOTSTRAP_SERVERS to use KafkaBus instead (needs the
-optional kafka-python package and a running broker; see infra/).
+retention.
+
+KafkaBus is used when KAFKA_BOOTSTRAP_SERVERS is set. It needs the optional
+kafka-python client (pip install -r requirements-optional.txt) and a running
+broker; see infra/README.md. Setting the variable without the client installed
+raises a clear error rather than failing somewhere inside a stage.
 """
 from __future__ import annotations
 
 import json
 import os
+import time
+import uuid
 from pathlib import Path
 from typing import Iterable, Iterator
 
 from common.paths import RAW_DIR, ensure_dirs
+
+RESET_TIMEOUT_S = 30
+
+KAFKA_CLIENT_HINT = (
+    "KAFKA_BOOTSTRAP_SERVERS is set but the kafka-python client is not "
+    "installed. Run `pip install -r requirements-optional.txt`, or unset "
+    "KAFKA_BOOTSTRAP_SERVERS to use the local file bus."
+)
 
 
 class FileBus:
@@ -60,20 +74,29 @@ class FileBus:
 class KafkaBus:
     """Kafka-backed bus, used only when KAFKA_BOOTSTRAP_SERVERS is set.
 
-    Not exercised by the default run: the local environment has no broker.
-    See infra/README.md for the broker and the docker-compose alternative.
+    Not exercised against a live broker for this repository (the build machine
+    has no Kafka; see infra/README.md). The producer asks for acks="all" so the
+    delivery guarantee in infra/nifi/FLOW.md holds for this client too.
+
+    consume() replays the whole topic: every call uses a fresh consumer group
+    with no offset commits, which is the same contract as FileBus.consume (read
+    the log from the start). reset() deletes and recreates the topic, the Kafka
+    equivalent of truncating the file, so a run starts from an empty log.
     """
 
     name = "kafka"
 
     def __init__(self, bootstrap: str | None = None) -> None:
-        from kafka import KafkaConsumer, KafkaProducer  # optional dependency
+        try:
+            from kafka import KafkaProducer  # optional dependency
+        except ImportError as exc:
+            raise RuntimeError(KAFKA_CLIENT_HINT) from exc
         self.bootstrap = bootstrap or os.environ["KAFKA_BOOTSTRAP_SERVERS"]
         self._producer = KafkaProducer(
             bootstrap_servers=self.bootstrap,
+            acks="all",
             value_serializer=lambda v: json.dumps(v, sort_keys=True).encode(),
         )
-        self._consumer_cls = KafkaConsumer
 
     def publish(self, topic: str, events: Iterable[dict]) -> int:
         n = 0
@@ -84,13 +107,64 @@ class KafkaBus:
         return n
 
     def consume(self, topic: str, timeout_ms: int = 5000) -> Iterator[dict]:
-        consumer = self._consumer_cls(
-            topic, bootstrap_servers=self.bootstrap,
-            auto_offset_reset="earliest", consumer_timeout_ms=timeout_ms,
+        try:
+            from kafka import KafkaConsumer  # optional dependency
+        except ImportError as exc:
+            raise RuntimeError(KAFKA_CLIENT_HINT) from exc
+        consumer = KafkaConsumer(
+            topic,
+            bootstrap_servers=self.bootstrap,
+            group_id=f"parking-{uuid.uuid4().hex[:8]}",
+            auto_offset_reset="earliest",
+            enable_auto_commit=False,
+            consumer_timeout_ms=timeout_ms,
             value_deserializer=lambda b: json.loads(b.decode()),
         )
-        for message in consumer:
-            yield message.value
+        try:
+            for message in consumer:
+                yield message.value
+        finally:
+            consumer.close()
+
+    def reset(self, topic: str) -> None:
+        """Delete the topic and create it again, so the log starts empty.
+
+        FileBus.reset truncates a file; the broker equivalent is a delete plus a
+        create. Deletion is asynchronous, so a create that races it is retried
+        for up to RESET_TIMEOUT_S. The broker must allow topic deletion
+        (delete.topic.enable=true, the Kafka default).
+        """
+        try:
+            from kafka.admin import KafkaAdminClient, NewTopic
+            from kafka.errors import TopicAlreadyExistsError, UnknownTopicOrPartitionError
+        except ImportError as exc:
+            raise RuntimeError(KAFKA_CLIENT_HINT) from exc
+
+        admin = KafkaAdminClient(bootstrap_servers=self.bootstrap,
+                                 client_id="parking-pipeline")
+        try:
+            try:
+                admin.delete_topics([topic], timeout_ms=10_000)
+            except UnknownTopicOrPartitionError:
+                pass          # nothing to delete on the first run
+            deadline = time.time() + RESET_TIMEOUT_S
+            while True:
+                try:
+                    admin.create_topics(
+                        [NewTopic(topic, num_partitions=1, replication_factor=1)],
+                        timeout_ms=10_000,
+                    )
+                    return
+                except TopicAlreadyExistsError as exc:
+                    # the delete is still in flight; wait for the broker to finish
+                    if time.time() > deadline:
+                        raise RuntimeError(
+                            f"deleted Kafka topic {topic!r} but could not create it "
+                            f"again within {RESET_TIMEOUT_S} s: {exc}"
+                        ) from exc
+                    time.sleep(1)
+        finally:
+            admin.close()
 
 
 def get_bus():

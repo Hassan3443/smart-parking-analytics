@@ -1,0 +1,10 @@
+# Optional pieces. Nothing here is needed for `python main.py`, which runs on
+# the local file bus with requirements.txt alone.
+#
+#   pip install -r requirements-optional.txt
+
+# common/bus.py uses this when KAFKA_BOOTSTRAP_SERVERS is set (the Kafka path).
+kafka-python==3.0.13
+
+# infra/spark/check_plan.py runs the Spark streaming plan without a cluster.
+pyspark==3.5.1
