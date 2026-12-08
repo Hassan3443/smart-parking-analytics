@@ -28,8 +28,18 @@ sensors + gate cameras
   Spark Structured Streaming: 15 minute windows per section   (this is 03_streaming_windows)
         |
         v
-  SQLite warehouse + charts + dashboard                       (this is 06_dashboard)
+  parquet sink (--output, /tmp/parking-windows by default)    (infra/spark/streaming_job.py)
+        |
+        v
+  SQLite warehouse + charts + dashboard                       (this is 06_dashboard,
+                                                               fed by the CSV files)
 ```
+
+The Spark job writes parquet, not SQLite, and nothing in this repository loads
+that parquet into the warehouse: `06_dashboard/warehouse.py` reads the CSV files
+the Python stages write. Wiring the parquet sink into the warehouse is one small
+read step that this repository does not have, so do not read the diagram as
+saying the Spark path ends in the database.
 
 The Python stages use the same topic names, the same event schema and the same
 window size, so swapping the bus for Kafka and the pandas step for the Spark job
@@ -44,16 +54,32 @@ changes the runtime, not the data contract.
 - `nifi/FLOW.md` - the processors, properties and record schema for the ETL flow.
 - `spark/streaming_job.py` - the Structured Streaming job that replaces
   `03_streaming_windows/windows.py`.
+- `spark/check_plan.py` - runs that job's plan against a file source, with no
+  Kafka and no cluster, and fails if it does not produce rows. This is how the
+  Spark side is verified here: `python infra/spark/check_plan.py`.
 
 ## Switching the Python pipeline to Kafka
 
-Set the broker and install the client:
+Install the optional client, set the broker, run the pipeline:
 
 ```bash
-pip install kafka-python
+pip install -r requirements-optional.txt
 export KAFKA_BOOTSTRAP_SERVERS=localhost:9092
 python main.py
 ```
 
-`common/bus.py` picks the Kafka bus when that variable is set. The ETL stage then
-reads the two raw topics and writes `parking.processed` instead of local files.
+`common/bus.py` picks the Kafka bus when that variable is set; without the client
+installed it stops with a message telling you to install
+`requirements-optional.txt`. What the Kafka bus does, so the behaviour is not a
+surprise:
+
+- `reset(topic)` deletes the topic and creates it again, the broker equivalent of
+  truncating the local file. Stages 1 and 2 call it, so a run starts from an empty
+  log. That needs `delete.topic.enable=true` on the broker, which is the Kafka
+  default.
+- `consume(topic)` replays the topic from the beginning: every call uses a fresh
+  consumer group and commits no offsets, the same contract as the file bus.
+- The producer asks for `acks="all"`, the guarantee `nifi/FLOW.md` documents.
+
+None of this has been run against a live broker for this repository: the client
+calls are written from the kafka-python 3.0 interface.
