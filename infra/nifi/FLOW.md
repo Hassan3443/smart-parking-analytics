@@ -14,22 +14,29 @@ does, processor by processor.
 ## 2. ValidateRecord
 
 - Schema: the same schema, with `event_id` and `event_type` required
-- Validation strategy: "Allow extra fields", "Fail on invalid" off, and route
-  invalid records to a `Quarantine` funnel
+- Validation strategy: "Allow extra fields", invalid records routed to the
+  failure relationship, which goes to a `Quarantine` funnel
 - This is where a record with `state` outside {occupied, free}, an unknown
-  `space_id` or an unparseable `ts` leaves the main flow
+  `space_id`, an unparseable `ts` or a `section` that is not one of A-D leaves the
+  main flow
 
 ## 3. UpdateRecord (the cleaning step)
 
-- `/section` is replaced by the section from a `LookupRecord` against
-  `data/reference/spaces.csv`, so a gate read with the wrong section is corrected
-  instead of being dropped
+- `/section` is checked with a `LookupRecord` against `data/reference/spaces.csv`,
+  not repaired: a sensor event whose section disagrees with the reference, and a
+  gate read whose section is not one of A-D, are both quarantined
+  (`section_mismatch` and `unknown_section` in `02_stream_etl/etl.py`). The Python
+  stage does not guess a corrected section, and neither should the flow
 - `/ts` is normalised to `yyyy-MM-dd'T'HH:mm:ss'Z'` with `toDate`
 
 ## 4. PublishKafkaRecord_2_6
 
 - Topic: `parking.processed`
-- Delivery guarantee: `wait for all replicas`
+- Delivery guarantee: `wait for all replicas` (NiFi's producer setting; the
+  Python `KafkaBus` matches it with `acks="all"` in `common/bus.py`. An earlier
+  version of this note claimed that guarantee while the code set no acks at all)
+- On a single-broker dev setup the topic has replication factor 1, so "all
+  replicas" is one replica: the setting is about the guarantee, not durability
 - Key: `space_id` when present, else `gate_id`, so one space stays on one partition
 
 ## Record schema
