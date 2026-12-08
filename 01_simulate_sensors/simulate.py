@@ -39,7 +39,7 @@ from common.bus import get_bus
 from common.paths import REFERENCE_DIR, ensure_dirs, rel
 
 SEED = 42
-START = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)   # Monday
+START = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)   # Tuesday: the trace runs to Monday 2026-12-07
 DAYS = 7
 MINUTES = DAYS * 24 * 60
 
@@ -58,7 +58,7 @@ HOUR_CURVE = [
     0.78, 1.00, 0.86, 0.72, 0.78, 0.90, 0.74, 0.62,
     0.70, 0.88, 1.00, 0.82, 0.55, 0.34, 0.18, 0.09,
 ]
-# Monday=0 .. Sunday=6
+# indexed by datetime.weekday(): Monday=0 .. Sunday=6
 DOW_MULT = [1.00, 0.98, 1.00, 0.96, 0.92, 0.78, 0.55]
 PEAK_ARRIVALS_PER_MIN = 2.0
 

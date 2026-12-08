@@ -36,11 +36,11 @@ The result to open is `output/dashboard.html`. Tests: `python tests/test_pipelin
 ## What the trace shows
 
 Facility: 180 spaces, section A 40, B 60, C 45, D 35. Trace: 7 days from
-Monday 2026-12-01 00:00 UTC.
+Tuesday 2026-12-01 00:00 UTC to Monday 2026-12-07 23:59 UTC.
 
 | | |
 |---|---|
-| events accepted | 34,413 (17,383 gate, 17,098 sensor) |
+| events accepted | 34,413 of 34,481 raw (17,346 gate, 17,067 sensor) |
 | events quarantined | 68 (25 bad timestamps, 18 unknown sections, 16 bad states, 9 unknown spaces) |
 | parking sessions | 8,409, of which 23 still open when the trace ends |
 | plate recovered from the gate | 8,171 sessions |
@@ -75,21 +75,38 @@ Typical stay, from the 8,386 closed sessions:
 
 | check | rule | found |
 |---|---|---|
-| stale occupancy | a space reports occupied and then nothing for longer than the 4 hour maximum stay | 120 |
+| stale occupancy | a space reports occupied and then nothing for longer than the 4 hour maximum stay, in a section whose mean occupancy is above 20% | 120 |
 | overstay | a closed stay longer than 240 minutes | 150 (1.78% of sessions) |
 | capacity breach | a 15 minute window with more occupied spaces than the section has | 0 |
 | gate mismatch | an hour where gate entries and sensor starts differ by more than 20% (at least 5 gate reads) | 4 hours |
 
 The 120 stale spaces are the interesting number and it is worth being precise
-about it: in this trace they are mostly *dropped* messages (the generator drops
-1.5% of sensor events) rather than physically dead sensors. From the feed alone
-the two look the same, which is exactly why the check exists: a space that has
-been "occupied" for longer than the maximum stay cannot be trusted until it
-reports again. The four deliberately dead sensors are in that number.
+about it. They are not 120 dead sensors: replaying the generator with a record of
+every car's real arrival and departure splits them into 94 spaces that really were
+occupied for longer than four hours, 23 where a dropped "free" message (the
+generator drops 1.5% of sensor events) left the stay open, and 3 of the four
+deliberately dead sensors, the fourth having gone quiet for less than the
+threshold. From the feed alone the first two look identical, which is exactly why
+the check exists: a space that has been "occupied" for longer than the maximum stay
+cannot be trusted until it reports again.
 
-Capacity breaches are zero because a stuck sensor in this trace under-reports
-(the missing "free" message leaves the stay open, and open stays are excluded from
-the occupancy windows), so the measurement errs low rather than high.
+The 20% in that rule is `MIN_SECTION_OCCUPANCY` in
+`05_anomaly_detection/anomalies.py`. A space in a section that is nearly empty all
+week can sit "occupied" for hours because the next event is simply far away, and
+that is not a fault. Every section in this trace averages above 20% (D, the lowest,
+is 22.9%), so the filter drops none of the 120 gaps; `output/anomalies.json`
+reports the count before and after it either way.
+
+The 150 overstays split the same way: 91 are stays that really ran past 240
+minutes, and 59 are two stays on one space that the ETL folded into one because the
+"free" message between them was dropped.
+
+Capacity breaches are zero, and on this data model they always will be: the ETL
+folds each occupied event into the next free event for that space, so one space's
+stays never overlap and a section can never hold more occupied minutes than it has
+spaces. The check is in the pipeline because a deployment that measures occupancy
+from sensor state instead of folded stays can breach; here it is a structural zero,
+not a finding.
 
 ## Kafka, NiFi and Spark
 
@@ -102,9 +119,12 @@ build the ETL flow, and a PySpark Structured Streaming job for the windows.
 
 **None of the files in `infra/` were executed for this repository.** The machine
 this was built on has Java but no Docker, no Kafka and no Spark, so the run that
-produced every number above is the Python pipeline. `infra/README.md` says the
-same thing and explains the switch: set `KAFKA_BOOTSTRAP_SERVERS` and
-`common/bus.py` uses Kafka instead of the local file bus.
+produced every number above is the Python pipeline. The Spark plan itself is
+checked without a cluster by `infra/spark/check_plan.py`. `infra/README.md` says the
+same thing and explains the switch: install `requirements-optional.txt`, set
+`KAFKA_BOOTSTRAP_SERVERS` and `common/bus.py` uses Kafka instead of the local file
+bus. Setting that variable without the client installed now stops with a clear
+message instead of an ImportError from inside a stage.
 
 ## Limits
 
