@@ -104,6 +104,58 @@ def test_capacity_breach_detection():
     assert breach.iloc[0]["occupied_spaces_avg"] == 2.5
 
 
+def test_kafka_bus_has_reset_and_fails_clearly_without_the_client():
+    import os
+    from common import bus
+    # stage 1 and stage 2 call bus.reset on whatever bus they get
+    assert hasattr(bus.KafkaBus, "reset")
+    previous = sys.modules.get("kafka", "absent")
+    sys.modules["kafka"] = None            # make `import kafka` raise ImportError
+    os.environ["KAFKA_BOOTSTRAP_SERVERS"] = "localhost:9092"
+    try:
+        try:
+            bus.get_bus()
+        except RuntimeError as exc:
+            assert "requirements-optional.txt" in str(exc), exc
+        else:
+            raise AssertionError("expected a clear error, not a silent fallback")
+    finally:
+        if previous == "absent":
+            sys.modules.pop("kafka", None)
+        else:
+            sys.modules["kafka"] = previous
+        os.environ.pop("KAFKA_BOOTSTRAP_SERVERS", None)
+
+
+def test_stale_gap_section_filter_is_named_and_reported():
+    frame = pd.DataFrame([
+        {"section": "A", "occupancy_rate": 0.40},
+        {"section": "B", "occupancy_rate": 0.10},
+    ])
+    gaps = [{"space_id": "A-01", "section": "A", "silent_from": "x", "silent_to": "y", "hours": 5.0},
+            {"space_id": "B-01", "section": "B", "silent_from": "x", "silent_to": "y", "hours": 6.0}]
+    flagged, dropped = anomalies.stale_occupancy(frame, gaps)
+    assert [g["space_id"] for g in flagged] == ["A-01"]
+    assert dropped == 1
+    assert anomalies.MIN_SECTION_OCCUPANCY == 0.20
+
+
+def test_anomaly_rows_keep_every_anomaly():
+    stale = [{"space_id": f"A-{i:02d}", "section": "A", "silent_from": "x", "silent_to": "y", "hours": 5.0}
+             for i in range(120)]
+    long_stays = pd.DataFrame([{"session_id": f"S{i}", "section": "A", "space_id": "A-01",
+                                "start_ts": "2026-12-01T00:00:00Z", "duration_min": 300.0}
+                               for i in range(150)])
+    breaches = pd.DataFrame([{"window_start": "2026-12-01T00:00:00Z", "section": "A",
+                              "occupied_spaces_avg": 41.0, "spaces": 40}])
+    mismatches = [{"hour_start": "2026-12-01T09:00:00Z", "section": "A", "gate_entries": 10,
+                   "sensor_starts": 2, "difference_pct": 80.0}]
+    rows = anomalies.anomaly_rows(stale, long_stays, breaches, mismatches)
+    assert len(rows) == 120 + 150 + 1 + 1
+    assert {r["type"] for r in rows} == {"stale_occupancy", "overstay",
+                                         "capacity_breach", "gate_mismatch"}
+
+
 def main() -> int:
     tests = [value for name, value in sorted(globals().items()) if name.startswith("test_")]
     for test in tests:
