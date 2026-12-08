@@ -3,10 +3,13 @@
     "stale_after_hours": 4.0,
     "max_stay_minutes": 240,
     "gate_mismatch_ratio": 0.2,
-    "gate_mismatch_min_gates": 5
+    "gate_mismatch_min_gates": 5,
+    "min_section_occupancy": 0.2
   },
   "stale_occupancy": {
     "count": 120,
+    "silent_gaps_before_section_filter": 120,
+    "dropped_by_section_filter": 0,
     "worst": [
       {
         "space_id": "D-29",
